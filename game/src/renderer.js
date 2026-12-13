@@ -523,26 +523,26 @@ function drawEffectsAndPreview(ctx, state, activeUnit, preview) {
         ? preview.comboLabels.slice(0, 2).join(' · ')
         : preview.factors.filter((f) => f.code !== 'base').slice(0, 2).map((f) => `${f.shortLabel} ${f.value >= 0 ? '+' : ''}${f.value}%`).join(' · ') || 'CLEAN SIGHTLINE';
 
-      ctx.font = '800 12.5px system-ui, sans-serif';
+      ctx.font = '900 13.5px system-ui, sans-serif';
       const w1 = ctx.measureText(mainLine).width;
-      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.font = 'bold 10.5px system-ui, sans-serif';
       const w2 = ctx.measureText(subLine).width;
-      const boxW = Math.max(w1, w2) + 30;
-      const boxH = 44;
+      const boxW = Math.max(w1, w2) + 32;
+      const boxH = 46;
 
       const hasNearbySticky = state.callouts.some((c) => c.sticky && Math.abs(c.x - preview.targetX) <= 1 && Math.abs(c.y - preview.targetY) <= 1);
-      const anchorX = hasNearbySticky ? (aR.cx + tR.cx) / 2 - 44 : tR.cx;
+      const anchorX = hasNearbySticky ? (aR.cx + tR.cx) / 2 - 58 : tR.cx;
       const bx = Math.max(LAYOUT.boardX + 8, Math.min(LAYOUT.boardX + LAYOUT.dockW - boxW - 8, anchorX - boxW / 2));
-      const by = Math.max(LAYOUT.boardY + 4, tR.y - boxH - (hasNearbySticky ? 14 : 8));
+      const by = Math.max(LAYOUT.boardY + 4, tR.y - boxH - (hasNearbySticky ? 16 : 8));
 
-      fillRoundRect(ctx, bx, by, boxW, boxH, 7, 'rgba(11, 17, 26, 0.96)', rayColor, 2.2);
-      ctx.fillStyle = rayColor; ctx.fillRect(bx + 2, by + 6, 4, boxH - 12);
+      fillRoundRect(ctx, bx, by, boxW, boxH, 7, 'rgba(10, 15, 24, 0.96)', rayColor, 2.4);
+      ctx.fillStyle = rayColor; ctx.fillRect(bx + 2, by + 6, 4.5, boxH - 12);
       ctx.fillStyle = preview.lethal ? '#ffd166' : '#ffffff';
-      ctx.font = '800 12.5px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(mainLine, bx + boxW / 2 + 2, by + 18);
+      ctx.font = '900 13.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(mainLine, bx + boxW / 2 + 2, by + 19);
       ctx.fillStyle = preview.chainTiles.length > 0 ? '#ffc066' : '#9ee0ff';
-      ctx.font = 'bold 10px system-ui, sans-serif';
-      ctx.fillText(subLine, bx + boxW / 2 + 2, by + 35);
+      ctx.font = 'bold 10.5px system-ui, sans-serif';
+      ctx.fillText(subLine, bx + boxW / 2 + 2, by + 37);
     }
   }
 
@@ -551,22 +551,22 @@ function drawEffectsAndPreview(ctx, state, activeUnit, preview) {
     if (!tile) continue;
     const r = tileScreenRect(c.x, c.y, tile.elevation);
     const hasSub = Boolean(c.subtext);
-    ctx.font = '800 12px system-ui, sans-serif';
+    ctx.font = '900 13.5px system-ui, sans-serif';
     const w1 = ctx.measureText(c.text).width;
-    ctx.font = 'bold 9.5px system-ui, sans-serif';
+    ctx.font = 'bold 10px system-ui, sans-serif';
     const w2 = hasSub ? ctx.measureText(c.subtext).width : 0;
-    const bw = Math.max(w1, w2) + 26;
-    const bh = hasSub ? 42 : 24;
+    const bw = Math.max(w1, w2) + 28;
+    const bh = hasSub ? 44 : 26;
     const bx = Math.max(LAYOUT.boardX + 8, Math.min(LAYOUT.boardX + LAYOUT.dockW - bw - 8, r.cx - bw / 2));
     const by = Math.max(LAYOUT.boardY + 4, r.y - bh - 4 + (c.offsetY || 0));
 
-    fillRoundRect(ctx, bx, by, bw, bh, 7, 'rgba(13, 18, 28, 0.96)', c.color || '#ffd166', 2.2);
+    fillRoundRect(ctx, bx, by, bw, bh, 7, 'rgba(11, 16, 25, 0.96)', c.color || '#ffd166', 2.4);
     ctx.fillStyle = c.color || '#ffd166';
-    ctx.font = '800 12px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(c.text, bx + bw / 2, by + 17);
+    ctx.font = '900 13.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(c.text, bx + bw / 2, by + 18);
     if (hasSub) {
-      ctx.fillStyle = '#f5efe5'; ctx.font = 'bold 9.5px system-ui, sans-serif';
-      ctx.fillText(c.subtext, bx + bw / 2, by + 33);
+      ctx.fillStyle = '#f5efe5'; ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillText(c.subtext, bx + bw / 2, by + 35);
     }
   }
 }

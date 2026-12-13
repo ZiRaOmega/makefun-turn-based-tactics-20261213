@@ -58,9 +58,9 @@ function stageCover(seed) {
   durn.x = 8; durn.y = 4; durn.hp = 9;
   kess.x = 8; kess.y = 1; kess.hp = 8;
   garr.hp = 7;
-  bram.hp = 13;
-  talia.hp = 10;
-  soren.hp = 8;
+  bram.hp = 11;
+  talia.hp = 11;
+  soren.hp = 6;
 
   state.overwatchZones.push({
     unitId: soren.id,
@@ -119,7 +119,7 @@ function stageCombo(seed) {
   talia.x = 6; talia.y = 2; talia.hp = 12;
   durn.x = 7; durn.y = 4; durn.hp = 10;
   vex.x = 6; vex.y = 4; vex.hp = 9;
-  kess.x = 8; kess.y = 1;
+  kess.x = 9; kess.y = 3;
   marek.x = 8; marek.y = 6;
   vera.x = 1; vera.y = 1;
   soren.x = 5; soren.y = 2;
@@ -127,12 +127,11 @@ function stageCombo(seed) {
   activateUnit(state, 'bram', 2);
   executeAction(state, bram, bram.abilities[1], 8, 2, { forcedRoll: 12, stickyEffects: true });
 
-  // Place both combo callouts in open lanes so every unit silhouette & nameplate stays 100% readable.
   state.callouts = [
     {
       x: 8,
       y: 2,
-      offsetY: 44,
+      offsetY: -12,
       text: 'SHOVE → CLIFF DROP +3',
       subtext: 'BODY SLAM +3 · STUNNED IN OIL',
       color: '#ffd166',
@@ -144,7 +143,7 @@ function stageCombo(seed) {
     {
       x: 6,
       y: 6,
-      offsetY: 16,
+      offsetY: 18,
       text: 'OIL CHAIN ×5 (+4 DMG EACH)',
       subtext: 'IGNITES GARR + DURN + VEX',
       color: '#ff942e',
