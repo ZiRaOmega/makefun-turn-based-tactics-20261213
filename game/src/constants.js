@@ -9,17 +9,21 @@ export const MAX_TURNS = 12;
 export const LAYOUT = {
   topBarH: 62,
   boardX: 24,
-  boardY: 88,
+  boardY: 85,
   tileW: 82,
   tileH: 76,
   dockX: 24,
-  dockY: 712,
+  dockY: 698,
   dockW: 820,
   dockH: 74,
   panelX: 862,
-  panelY: 74,
+  panelY: 64,
   panelW: 398,
-  panelH: 712,
+  panelH: 708,
+  legendX: 6,
+  legendY: 775,
+  legendW: 1254,
+  legendH: 24,
 };
 
 export const PALETTE = {

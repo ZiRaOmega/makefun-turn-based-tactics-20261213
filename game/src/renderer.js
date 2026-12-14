@@ -1,4 +1,4 @@
-// Procedural 2.5D tactical renderer: terraced board, crisp translucent overlays, silhouettes, previews, and HUD.
+// Procedural 2.5D tactical renderer: terraced board, crisp overlays, chain bursts, miss spotlight, victory board, and HUD.
 
 import { CANVAS_HEIGHT, CANVAS_WIDTH, LAYOUT, PALETTE, TERRAIN_RULES } from './constants.js';
 import { getActiveUnit } from './combat.js';
@@ -53,7 +53,7 @@ function tileScreenRect(x, y, elevation = 1) {
   return { x: rx, y: ry, w: LAYOUT.tileW, h: LAYOUT.tileH, lift, cx: rx + LAYOUT.tileW / 2, cy: ry + LAYOUT.tileH / 2 };
 }
 
-function drawTerrainTile(ctx, map, tile, nowSec) {
+function drawTerrainTile(ctx, map, tile, nowSec, victoryLit = false) {
   const rect = tileScreenRect(tile.x, tile.y, tile.elevation);
   const { x, y, w, h, lift } = rect;
   const south = getTile(map, tile.x, tile.y + 1);
@@ -154,15 +154,35 @@ function drawTerrainTile(ctx, map, tile, nowSec) {
     ctx.fillText('FIRE', x + 7, y + h - 6);
   } else if (tile.terrain === 'beacon') {
     const cx = rect.cx; const cy = rect.cy;
-    ctx.strokeStyle = '#c49123'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(242, 193, 78, 0.28)'; ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 5, cy - 5); ctx.lineTo(cx + 15, cy);
-    ctx.lineTo(cx + 5, cy + 5); ctx.lineTo(cx, cy + 15); ctx.lineTo(cx - 5, cy + 5);
-    ctx.lineTo(cx - 15, cy); ctx.lineTo(cx - 5, cy - 5); ctx.closePath();
-    ctx.fillStyle = 'rgba(218, 160, 38, 0.72)'; ctx.fill();
-    ctx.fillStyle = '#5c400d'; ctx.font = 'bold 9px system-ui, sans-serif'; ctx.textAlign = 'left';
+    if (victoryLit) {
+      const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 46);
+      halo.addColorStop(0, 'rgba(255, 246, 170, 0.92)');
+      halo.addColorStop(0.55, 'rgba(255, 204, 64, 0.55)');
+      halo.addColorStop(1, 'rgba(255, 190, 40, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
+      ctx.strokeStyle = '#fff3a1'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(cx, cy, 28, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffcf40'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ffe875';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 7, cy - 7); ctx.lineTo(cx + 22, cy);
+      ctx.lineTo(cx + 7, cy + 7); ctx.lineTo(cx, cy + 22); ctx.lineTo(cx - 7, cy + 7);
+      ctx.lineTo(cx - 22, cy); ctx.lineTo(cx - 7, cy - 7); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#c49123'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(242, 193, 78, 0.28)'; ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 5, cy - 5); ctx.lineTo(cx + 15, cy);
+      ctx.lineTo(cx + 5, cy + 5); ctx.lineTo(cx, cy + 15); ctx.lineTo(cx - 5, cy + 5);
+      ctx.lineTo(cx - 15, cy); ctx.lineTo(cx - 5, cy - 5); ctx.closePath();
+      ctx.fillStyle = 'rgba(218, 160, 38, 0.72)'; ctx.fill();
+    }
+    ctx.fillStyle = victoryLit ? '#452b00' : '#5c400d'; ctx.font = 'bold 9px system-ui, sans-serif'; ctx.textAlign = 'left';
     ctx.fillText('+10%', x + 6, y + h - 6);
   } else if (tile.terrain === 'halfwall') {
     fillRoundRect(ctx, x + 8, y + 16, w - 16, h - 28, 4, '#989288', '#332f2b', 2);
@@ -195,22 +215,68 @@ function drawTerrainTile(ctx, map, tile, nowSec) {
   }
 }
 
+function drawVictoryBeacons(ctx, state) {
+  if (state.outcome?.status !== 'victory') return;
+  for (let y = 0; y < state.map.rows; y++) {
+    for (let x = 0; x < state.map.cols; x++) {
+      const t = state.map.tiles[y][x];
+      if (t.terrain !== 'beacon') continue;
+      const r = tileScreenRect(x, y, t.elevation);
+      ctx.save();
+      const beam = ctx.createLinearGradient(r.cx, r.y - 42, r.cx, r.cy + 24);
+      beam.addColorStop(0, 'rgba(255, 232, 110, 0)');
+      beam.addColorStop(0.55, 'rgba(255, 220, 88, 0.42)');
+      beam.addColorStop(1, 'rgba(255, 245, 168, 0.68)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(r.cx - 32, r.y - 38);
+      ctx.lineTo(r.cx + 32, r.y - 38);
+      ctx.lineTo(r.cx + 20, r.cy + 18);
+      ctx.lineTo(r.cx - 20, r.cy + 18);
+      ctx.closePath();
+      ctx.fill();
+
+      const burst = ctx.createRadialGradient(r.cx, r.cy, 6, r.cx, r.cy, 64);
+      burst.addColorStop(0, 'rgba(255, 248, 185, 0.58)');
+      burst.addColorStop(0.5, 'rgba(255, 206, 62, 0.3)');
+      burst.addColorStop(1, 'rgba(255, 190, 40, 0)');
+      ctx.fillStyle = burst;
+      ctx.beginPath(); ctx.arc(r.cx, r.cy, 64, 0, Math.PI * 2); ctx.fill();
+
+      const pillY = y < 4 ? r.y - 16 : r.y - 18;
+      fillRoundRect(ctx, r.cx - 36, pillY, 72, 16, 4, 'rgba(30, 22, 6, 0.94)', '#ffe066', 1.4);
+      ctx.fillStyle = '#ffe566'; ctx.font = '900 9px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('BEACON LIT', r.cx, pillY + 11);
+      ctx.restore();
+    }
+  }
+}
+
 function drawUnitSilhouette(ctx, state, unit, tile, isActive) {
   const rect = tileScreenRect(unit.x, unit.y, tile.elevation);
   const cx = rect.cx;
   const cy = rect.cy - 2;
   const isPlayer = unit.faction === 'player';
+  const isWin = state.outcome?.status === 'victory' && isPlayer;
   const main = isPlayer ? PALETTE.playerMain : PALETTE.enemyMain;
   const dark = isPlayer ? PALETTE.playerDark : PALETTE.enemyDark;
   const light = isPlayer ? PALETTE.playerLight : PALETTE.enemyLight;
 
+  if (isWin) {
+    const glow = ctx.createRadialGradient(cx, cy + 12, 4, cx, cy + 12, 34);
+    glow.addColorStop(0, 'rgba(255, 228, 102, 0.52)');
+    glow.addColorStop(1, 'rgba(255, 204, 52, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx, cy + 12, 34, 0, Math.PI * 2); ctx.fill();
+  }
+
   ctx.fillStyle = 'rgba(7, 11, 17, 0.45)';
   ctx.beginPath(); ctx.ellipse(cx, cy + 18, 24, 9, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = isActive ? '#ffe066' : light;
-  ctx.lineWidth = isActive ? 3.2 : 1.9;
+  ctx.strokeStyle = isActive || isWin ? '#ffe066' : light;
+  ctx.lineWidth = isActive || isWin ? 3.2 : 1.9;
   ctx.beginPath(); ctx.ellipse(cx, cy + 17, 22, 8, 0, 0, Math.PI * 2); ctx.stroke();
-  if (isActive) {
-    ctx.strokeStyle = 'rgba(255, 224, 102, 0.45)'; ctx.lineWidth = 2;
+  if (isActive || isWin) {
+    ctx.strokeStyle = 'rgba(255, 224, 102, 0.5)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(cx, cy + 17, 27, 11, 0, 0, Math.PI * 2); ctx.stroke();
   }
 
@@ -304,7 +370,7 @@ function drawUnitSilhouette(ctx, state, unit, tile, isActive) {
   const tagW = 74;
   const tagX = cx - tagW / 2;
   const tagY = rect.y + rect.h - 20;
-  fillRoundRect(ctx, tagX, tagY, tagW, 18, 4, 'rgba(11, 17, 26, 0.92)', isActive ? '#ffe066' : 'rgba(255,255,255,0.22)', isActive ? 1.6 : 1);
+  fillRoundRect(ctx, tagX, tagY, tagW, 18, 4, 'rgba(11, 17, 26, 0.92)', isActive || isWin ? '#ffe066' : 'rgba(255,255,255,0.22)', isActive || isWin ? 1.6 : 1);
   ctx.fillStyle = '#f5f2ea'; ctx.font = 'bold 10px system-ui, sans-serif'; ctx.textAlign = 'left';
   ctx.fillText(unit.name.toUpperCase(), tagX + 4, tagY + 10);
   ctx.fillStyle = isPlayer ? '#8be0ff' : '#ff9e96'; ctx.textAlign = 'right';
@@ -331,16 +397,26 @@ function drawUnitSilhouette(ctx, state, unit, tile, isActive) {
 
 function drawFallenMarker(ctx, unit, tile) {
   const rect = tileScreenRect(unit.x, unit.y, tile.elevation);
+  const cx = rect.cx;
+  const cy = rect.cy - 2;
   ctx.save();
-  ctx.globalAlpha = 0.62;
-  ctx.strokeStyle = unit.faction === 'enemy' ? '#852e2b' : '#2c5c7a';
-  ctx.lineWidth = 2.4;
+  ctx.fillStyle = 'rgba(42, 46, 54, 0.42)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + 12, 22, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 0.78;
+  fillRoundRect(ctx, cx - 14, cy - 8, 28, 18, 5, '#686f7a', '#262b33', 1.8);
+  ctx.fillStyle = '#8b93a0';
+  ctx.beginPath(); ctx.arc(cx, cy - 12, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#262b33'; ctx.lineWidth = 1.6; ctx.stroke();
+
+  ctx.strokeStyle = '#c8cfd9'; ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(rect.cx - 9, rect.cy - 9); ctx.lineTo(rect.cx + 9, rect.cy + 9);
-  ctx.moveTo(rect.cx + 9, rect.cy - 9); ctx.lineTo(rect.cx - 9, rect.cy + 9);
+  ctx.moveTo(cx - 12, cy - 11); ctx.lineTo(cx + 12, cy + 11);
+  ctx.moveTo(cx + 12, cy - 11); ctx.lineTo(cx - 12, cy + 11);
   ctx.stroke();
-  ctx.fillStyle = '#2e2724'; ctx.font = 'bold 9px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(`${unit.name} KO`, rect.cx, rect.cy + 19);
+
+  fillRoundRect(ctx, cx - 30, rect.y + rect.h - 20, 60, 16, 4, 'rgba(30, 34, 42, 0.88)', '#7c8594', 1.1);
+  ctx.fillStyle = '#c4ccd8'; ctx.font = 'bold 9.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`${unit.name.toUpperCase()} KO`, cx, rect.y + rect.h - 9);
   ctx.restore();
 }
 
@@ -419,16 +495,17 @@ function drawBoardOverlays(ctx, state, activeUnit, reach, targets, preview) {
 
   if (preview && preview.valid && preview.chainTiles.length > 0) {
     const isWater = Boolean(preview.ability.shocksWater);
-    const fill = isWater ? 'rgba(72, 219, 251, 0.22)' : 'rgba(255, 142, 43, 0.24)';
-    const edge = isWater ? '#72f0ff' : '#ffad42';
+    const fill = isWater ? 'rgba(72, 219, 251, 0.34)' : 'rgba(255, 108, 18, 0.5)';
+    const edge = isWater ? '#72f0ff' : '#ffad33';
     for (const ct of preview.chainTiles) {
       const tile = getTile(state.map, ct.x, ct.y);
       const r = tileScreenRect(ct.x, ct.y, tile.elevation);
-      ctx.fillStyle = fill; ctx.fillRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
-      ctx.strokeStyle = edge; ctx.lineWidth = 2.4; ctx.strokeRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+      ctx.fillStyle = fill; ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+      ctx.strokeStyle = edge; ctx.lineWidth = 3.2; ctx.strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
     }
     ctx.save();
-    ctx.strokeStyle = edge; ctx.lineWidth = 4; ctx.shadowColor = edge; ctx.shadowBlur = 8;
+    ctx.strokeStyle = isWater ? '#99f7ff' : '#ffe266';
+    ctx.lineWidth = 6.5; ctx.shadowColor = isWater ? '#42d9ff' : '#ff6200'; ctx.shadowBlur = 14;
     for (let i = 0; i < preview.chainTiles.length; i++) {
       for (let j = i + 1; j < preview.chainTiles.length; j++) {
         const a = preview.chainTiles[i];
@@ -462,32 +539,188 @@ function drawBoardOverlays(ctx, state, activeUnit, reach, targets, preview) {
   }
 }
 
+function drawChainBurstBanner(ctx, state, preview) {
+  if (!preview || !preview.valid || preview.chainTiles.length < 2) return;
+  const isWater = Boolean(preview.ability.shocksWater);
+  let sumX = 0;
+  let sumY = 0;
+  for (const ct of preview.chainTiles) {
+    const t = getTile(state.map, ct.x, ct.y);
+    const r = tileScreenRect(ct.x, ct.y, t ? t.elevation : 1);
+    sumX += r.cx;
+    sumY += r.cy;
+  }
+  const cx = sumX / preview.chainTiles.length;
+  const cy = sumY / preview.chainTiles.length;
+
+  ctx.save();
+  const aura = ctx.createRadialGradient(cx, cy, 18, cx, cy, 152);
+  if (isWater) {
+    aura.addColorStop(0, 'rgba(130, 245, 255, 0.68)');
+    aura.addColorStop(0.55, 'rgba(38, 184, 245, 0.32)');
+    aura.addColorStop(1, 'rgba(20, 110, 210, 0)');
+  } else {
+    aura.addColorStop(0, 'rgba(255, 224, 92, 0.78)');
+    aura.addColorStop(0.45, 'rgba(255, 116, 20, 0.56)');
+    aura.addColorStop(1, 'rgba(255, 52, 8, 0)');
+  }
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(cx, cy, 152, 0, Math.PI * 2); ctx.fill();
+
+  const spikes = 16;
+  ctx.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const ang = (i * Math.PI) / spikes - Math.PI / 2;
+    const rad = i % 2 === 0 ? (i % 4 === 0 ? 116 : 96) : 58;
+    const px = cx + Math.cos(ang) * rad;
+    const py = cy + Math.sin(ang) * rad * 0.72;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = isWater ? 'rgba(56, 214, 255, 0.45)' : 'rgba(255, 108, 18, 0.62)';
+  ctx.fill();
+  ctx.strokeStyle = isWater ? '#b8faff' : '#ffe878';
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  const count = preview.chainTiles.length;
+  const label = isWater ? `SHOCK ×${count}` : `CHAIN ×${count}`;
+  const sub = isWater ? 'ARC WATER · +3 DMG EACH' : 'OIL EXPLOSION · +4 DMG EACH';
+  const rw = 236;
+  const rh = 66;
+  const rx = Math.max(LAYOUT.boardX + 10, Math.min(LAYOUT.boardX + LAYOUT.dockW - rw - 10, cx - rw / 2));
+  const ry = Math.max(LAYOUT.boardY + 6, cy - rh / 2 + 2);
+
+  fillRoundRect(ctx, rx - 4, ry - 4, rw + 8, rh + 8, 12, isWater ? '#0e78a8' : '#e8510e', isWater ? '#b8faff' : '#ffe878', 3);
+  fillRoundRect(ctx, rx, ry, rw, rh, 9, 'rgba(22, 11, 6, 0.94)', isWater ? '#6cecff' : '#ff9f2e', 2.4);
+
+  ctx.textAlign = 'center';
+  ctx.font = '900 34px system-ui, sans-serif';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#1d0903';
+  ctx.strokeText(label, rx + rw / 2, ry + 39);
+  ctx.fillStyle = isWater ? '#a6f6ff' : '#ffe45e';
+  ctx.fillText(label, rx + rw / 2, ry + 39);
+
+  ctx.fillStyle = '#fff3db';
+  ctx.font = '800 11.5px system-ui, sans-serif';
+  ctx.fillText(sub, rx + rw / 2, ry + 57);
+  ctx.restore();
+}
+
+function drawMissSpotlightPass(ctx, state, activeUnit, nowSec) {
+  const missFx = state.effects.find((fx) => fx.kind === 'miss_shot');
+  if (!missFx) return;
+
+  ctx.save();
+  fillRoundRect(ctx, LAYOUT.boardX - 18, LAYOUT.boardY - 21, LAYOUT.dockW + 24, 631, 10, 'rgba(7, 11, 18, 0.62)');
+
+  const focusCoords = [
+    { x: missFx.fromX, y: missFx.fromY, rim: '#7dd3fc' },
+    { x: missFx.blockerX, y: missFx.blockerY, rim: '#ffd166' },
+    { x: missFx.toX, y: missFx.toY, rim: '#ff4d42' },
+  ];
+  const seen = new Set();
+  for (const fc of focusCoords) {
+    const key = `${fc.x},${fc.y}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const tile = getTile(state.map, fc.x, fc.y);
+    if (!tile) continue;
+    drawTerrainTile(ctx, state.map, tile, nowSec, false);
+    const r = tileScreenRect(tile.x, tile.y, tile.elevation);
+    ctx.strokeStyle = fc.rim;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+  }
+
+  for (const unit of state.units) {
+    if (!unit.alive) continue;
+    const isSpotlightUnit =
+      (unit.x === missFx.fromX && unit.y === missFx.fromY) ||
+      (unit.x === missFx.toX && unit.y === missFx.toY);
+    if (!isSpotlightUnit) continue;
+    const tile = getTile(state.map, unit.x, unit.y);
+    if (tile) drawUnitSilhouette(ctx, state, unit, tile, activeUnit && unit.id === activeUnit.id);
+  }
+  ctx.restore();
+}
+
+function drawMissArcEffect(ctx, state, fx) {
+  const fTile = getTile(state.map, fx.fromX, fx.fromY);
+  const tTile = getTile(state.map, fx.toX, fx.toY);
+  if (!fTile || !tTile) return;
+  const fR = tileScreenRect(fx.fromX, fx.fromY, fTile.elevation);
+  const tR = tileScreenRect(fx.toX, fx.toY, tTile.elevation);
+  const bTile = getTile(state.map, fx.blockerX, fx.blockerY) || tTile;
+  const bR = tileScreenRect(bTile.x, bTile.y, bTile.elevation);
+
+  const sx = fR.cx;
+  const sy = fR.cy - 12;
+  const ex = tR.cx;
+  const ey = tR.cy - 14;
+  const cpx = (sx + ex) / 2;
+  const cpy = Math.min(sy, ey) - 72;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255, 56, 48, 0.38)';
+  ctx.lineWidth = 18;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cpx, cpy, ex, ey); ctx.stroke();
+
+  ctx.strokeStyle = '#ff3830';
+  ctx.lineWidth = 8.5;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cpx, cpy, ex, ey); ctx.stroke();
+
+  ctx.strokeStyle = '#ffc7c2';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cpx, cpy, ex, ey); ctx.stroke();
+
+  const ang = Math.atan2(ey - cpy, ex - cpx);
+  const head = 20;
+  ctx.fillStyle = '#ff3830';
+  ctx.beginPath();
+  ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - head * Math.cos(ang - 0.45), ey - head * Math.sin(ang - 0.45));
+  ctx.lineTo(ex - head * Math.cos(ang + 0.45), ey - head * Math.sin(ang + 0.45));
+  ctx.closePath();
+  ctx.fill();
+
+  const sparkX = fR.cx < bR.cx ? bR.x + 12 : bR.x + bR.w - 12;
+  const sparkY = bR.cy - 10;
+  ctx.strokeStyle = '#ffd166';
+  ctx.lineWidth = 3.2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    ctx.beginPath();
+    ctx.moveTo(sparkX + Math.cos(a) * 5, sparkY + Math.sin(a) * 5);
+    ctx.lineTo(sparkX + Math.cos(a) * 18, sparkY + Math.sin(a) * 18);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#ff4238';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(tR.cx - 18, tR.cy - 22); ctx.lineTo(tR.cx + 18, tR.cy + 14);
+  ctx.moveTo(tR.cx + 18, tR.cy - 22); ctx.lineTo(tR.cx - 18, tR.cy + 14);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawEffectsAndPreview(ctx, state, activeUnit, preview) {
   for (const fx of state.effects) {
+    if (fx.kind === 'miss_shot') {
+      drawMissArcEffect(ctx, state, fx);
+      continue;
+    }
     const fTile = getTile(state.map, fx.fromX, fx.fromY);
     const tTile = getTile(state.map, fx.toX, fx.toY);
     if (!fTile || !tTile) continue;
     const fR = tileScreenRect(fx.fromX, fx.fromY, fTile.elevation);
     const tR = tileScreenRect(fx.toX, fx.toY, tTile.elevation);
-
-    if (fx.kind === 'miss_shot') {
-      const bTile = getTile(state.map, fx.blockerX, fx.blockerY) || tTile;
-      const bR = tileScreenRect(bTile.x, bTile.y, bTile.elevation);
-      const impactX = fR.cx < bR.cx ? bR.x + 9 : bR.x + bR.w - 9;
-      const impactY = bR.cy - 10;
-      drawArrow(ctx, fR.cx, fR.cy - 8, impactX, impactY, '#ff645a', 3.2, true);
-      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.4;
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2 + 0.2;
-        ctx.beginPath(); ctx.moveTo(impactX + Math.cos(a) * 4, impactY + Math.sin(a) * 4);
-        ctx.lineTo(impactX + Math.cos(a) * 14, impactY + Math.sin(a) * 14); ctx.stroke();
-      }
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 100, 90, 0.5)'; ctx.setLineDash([4, 6]); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(impactX, impactY); ctx.lineTo(tR.cx, tR.cy - 26); ctx.stroke();
-      ctx.restore();
-    } else if (fx.kind === 'shove_arrow') {
-      drawArrow(ctx, fR.cx, fR.cy - 2, tR.cx, tR.cy - 2, '#ffd166', 4.2, false);
+    if (fx.kind === 'shove_arrow') {
+      drawArrow(ctx, fR.cx, fR.cy - 2, tR.cx, tR.cy - 2, '#ffd166', 4.4, false);
     } else {
       drawArrow(ctx, fR.cx, fR.cy - 8, tR.cx, tR.cy - 8, fx.color || '#ffd166', 3, false);
     }
@@ -500,7 +733,7 @@ function drawEffectsAndPreview(ctx, state, activeUnit, preview) {
       const aR = tileScreenRect(activeUnit.x, activeUnit.y, aTile.elevation);
       const tR = tileScreenRect(preview.targetX, preview.targetY, tTile.elevation);
       const rayColor = preview.chainTiles.length > 0 ? '#ffad42' : preview.hitChance < 55 ? '#ff645a' : '#ffe066';
-      drawArrow(ctx, aR.cx, aR.cy - 10, tR.cx, tR.cy - 10, rayColor, 3, true);
+      drawArrow(ctx, aR.cx, aR.cy - 10, tR.cx, tR.cy - 10, rayColor, 3.2, true);
 
       if (preview.los?.blockerTile) {
         const bt = getTile(state.map, preview.los.blockerTile.x, preview.los.blockerTile.y);
@@ -516,6 +749,8 @@ function drawEffectsAndPreview(ctx, state, activeUnit, preview) {
         drawArrow(ctx, tR.cx, tR.cy, eR.cx, eR.cy, '#ffd166', 3.6, false);
       }
 
+      drawChainBurstBanner(ctx, state, preview);
+
       const mainLine = preview.target
         ? `${preview.totalDamage} DMG · ${preview.hitChance}% HIT${preview.lethal ? ' · LETHAL!' : ''}`
         : `${preview.ability.name.toUpperCase()} · ${preview.hitChance}%`;
@@ -523,26 +758,26 @@ function drawEffectsAndPreview(ctx, state, activeUnit, preview) {
         ? preview.comboLabels.slice(0, 2).join(' · ')
         : preview.factors.filter((f) => f.code !== 'base').slice(0, 2).map((f) => `${f.shortLabel} ${f.value >= 0 ? '+' : ''}${f.value}%`).join(' · ') || 'CLEAN SIGHTLINE';
 
-      ctx.font = '900 13.5px system-ui, sans-serif';
+      ctx.font = '900 15px system-ui, sans-serif';
       const w1 = ctx.measureText(mainLine).width;
-      ctx.font = 'bold 10.5px system-ui, sans-serif';
+      ctx.font = 'bold 11px system-ui, sans-serif';
       const w2 = ctx.measureText(subLine).width;
-      const boxW = Math.max(w1, w2) + 32;
-      const boxH = 46;
+      const boxW = Math.max(w1, w2) + 34;
+      const boxH = 48;
 
       const hasNearbySticky = state.callouts.some((c) => c.sticky && Math.abs(c.x - preview.targetX) <= 1 && Math.abs(c.y - preview.targetY) <= 1);
-      const anchorX = hasNearbySticky ? (aR.cx + tR.cx) / 2 - 58 : tR.cx;
+      const anchorX = hasNearbySticky ? (aR.cx + tR.cx) / 2 - 92 : tR.cx;
       const bx = Math.max(LAYOUT.boardX + 8, Math.min(LAYOUT.boardX + LAYOUT.dockW - boxW - 8, anchorX - boxW / 2));
       const by = Math.max(LAYOUT.boardY + 4, tR.y - boxH - (hasNearbySticky ? 16 : 8));
 
-      fillRoundRect(ctx, bx, by, boxW, boxH, 7, 'rgba(10, 15, 24, 0.96)', rayColor, 2.4);
+      fillRoundRect(ctx, bx, by, boxW, boxH, 7, 'rgba(10, 15, 24, 0.96)', rayColor, 2.5);
       ctx.fillStyle = rayColor; ctx.fillRect(bx + 2, by + 6, 4.5, boxH - 12);
       ctx.fillStyle = preview.lethal ? '#ffd166' : '#ffffff';
-      ctx.font = '900 13.5px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(mainLine, bx + boxW / 2 + 2, by + 19);
+      ctx.font = '900 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(mainLine, bx + boxW / 2 + 2, by + 20);
       ctx.fillStyle = preview.chainTiles.length > 0 ? '#ffc066' : '#9ee0ff';
-      ctx.font = 'bold 10.5px system-ui, sans-serif';
-      ctx.fillText(subLine, bx + boxW / 2 + 2, by + 37);
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.fillText(subLine, bx + boxW / 2 + 2, by + 39);
     }
   }
 
@@ -550,6 +785,30 @@ function drawEffectsAndPreview(ctx, state, activeUnit, preview) {
     const tile = getTile(state.map, c.x, c.y);
     if (!tile) continue;
     const r = tileScreenRect(c.x, c.y, tile.elevation);
+
+    if (c.kind === 'miss') {
+      const bw = 236;
+      const bh = 74;
+      const bx = Math.max(LAYOUT.boardX + 10, Math.min(LAYOUT.boardX + LAYOUT.dockW - bw - 10, r.cx - bw / 2));
+      const by = Math.min(LAYOUT.boardY + 8 * LAYOUT.tileH - bh - 12, r.y + r.h + 8);
+      fillRoundRect(ctx, bx - 4, by - 4, bw + 8, bh + 8, 11, '#b81d18', '#ff9d96', 2.6);
+      fillRoundRect(ctx, bx, by, bw, bh, 8, 'rgba(20, 7, 9, 0.96)', '#ff4238', 3);
+      ctx.textAlign = 'center';
+      ctx.font = '900 36px system-ui, sans-serif';
+      ctx.fillStyle = '#ff5247';
+      ctx.fillText('MISS', bx + bw / 2 - 36, by + 40);
+      ctx.font = '900 20px system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      const pct = c.text.match(/\(\d+%\)/)?.[0] || '';
+      ctx.fillText(pct, bx + bw / 2 + 54, by + 37);
+      if (c.subtext) {
+        ctx.fillStyle = '#ffd6d1';
+        ctx.font = '800 11.5px system-ui, sans-serif';
+        ctx.fillText(c.subtext, bx + bw / 2, by + 62);
+      }
+      continue;
+    }
+
     const hasSub = Boolean(c.subtext);
     ctx.font = '900 13.5px system-ui, sans-serif';
     const w1 = ctx.measureText(c.text).width;
@@ -576,12 +835,70 @@ function drawBoardRuler(ctx) {
   ctx.font = 'bold 9.5px system-ui, sans-serif';
   ctx.textAlign = 'center';
   for (let x = 0; x < 10; x++) {
-    ctx.fillText(String.fromCharCode(65 + x), LAYOUT.boardX + x * LAYOUT.tileW + LAYOUT.tileW / 2, LAYOUT.boardY - 14);
+    ctx.fillText(String.fromCharCode(65 + x), LAYOUT.boardX + x * LAYOUT.tileW + LAYOUT.tileW / 2, LAYOUT.boardY - 12);
   }
   ctx.textAlign = 'right';
   for (let y = 0; y < 8; y++) {
     ctx.fillText(String(y + 1), LAYOUT.boardX - 9, LAYOUT.boardY + y * LAYOUT.tileH + LAYOUT.tileH / 2 + 3);
   }
+}
+
+function drawBoardLegend(ctx) {
+  const { legendX, legendY, legendW, legendH } = LAYOUT;
+  fillRoundRect(ctx, legendX, legendY, legendW, legendH, 5, '#131c29', '#3a4d68', 1.2);
+
+  const cy = legendY + legendH / 2 + 0.5;
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  let x = legendX + 14;
+  ctx.fillStyle = '#9bb2cf';
+  ctx.font = '800 16px system-ui, sans-serif';
+  ctx.fillText('MARKS:', x, cy);
+  x += ctx.measureText('MARKS:').width + 18;
+
+  const items = [
+    { kind: 'elev', text: '▲2 High +15%', color: '#f2e8d2' },
+    { kind: 'half', text: 'COV -20 Cover', color: '#dbe7f5' },
+    { kind: 'full', text: 'FULL -35 Full Cover', color: '#ffd166' },
+    { kind: 'fire', text: 'FIRE 3 DMG', color: '#ffae66' },
+    { kind: 'oil', text: 'OIL Chain', color: '#d8c8ff' },
+    { kind: 'beacon', text: '+10% Vantage', color: '#f7d778' },
+  ];
+
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.kind === 'elev') {
+      fillRoundRect(ctx, x, cy - 8, 16, 16, 3, PALETTE.elev2, PALETTE.elev2Side, 1.5);
+    } else if (it.kind === 'half') {
+      fillRoundRect(ctx, x, cy - 8, 16, 16, 3, '#989288', '#b8cae0', 1.5);
+    } else if (it.kind === 'full') {
+      fillRoundRect(ctx, x, cy - 8, 16, 16, 3, '#726d64', '#ffd166', 1.8);
+    } else if (it.kind === 'fire') {
+      ctx.fillStyle = '#ff6426';
+      ctx.beginPath(); ctx.arc(x + 8, cy, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe27a';
+      ctx.beginPath(); ctx.arc(x + 8, cy, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (it.kind === 'oil') {
+      ctx.fillStyle = '#1b1a22';
+      ctx.beginPath(); ctx.arc(x + 8, cy, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#9b87d1'; ctx.lineWidth = 1.8; ctx.stroke();
+    } else if (it.kind === 'beacon') {
+      ctx.fillStyle = '#f2c14e';
+      ctx.beginPath();
+      ctx.moveTo(x + 8, cy - 8); ctx.lineTo(x + 11, cy - 3); ctx.lineTo(x + 16, cy);
+      ctx.lineTo(x + 11, cy + 3); ctx.lineTo(x + 8, cy + 8); ctx.lineTo(x + 5, cy + 3);
+      ctx.lineTo(x, cy); ctx.lineTo(x + 5, cy - 3); ctx.closePath(); ctx.fill();
+    }
+    x += 22;
+    ctx.fillStyle = it.color;
+    ctx.fillText(it.text, x, cy);
+    x += ctx.measureText(it.text).width + 26;
+  }
+
+  ctx.restore();
 }
 
 function drawTopRibbon(ctx, state, activeUnit, hitboxes, soundMuted) {
@@ -851,20 +1168,31 @@ function drawRightPanel(ctx, state, activeUnit, preview) {
 function drawOutcomeOverlay(ctx, state, hitboxes) {
   if (!state.outcome) return;
   const isWin = state.outcome.status === 'victory';
-  ctx.fillStyle = 'rgba(9, 14, 21, 0.56)';
-  ctx.fillRect(0, LAYOUT.topBarH, CANVAS_WIDTH, CANVAS_HEIGHT - LAYOUT.topBarH);
 
-  const pw = 656; const ph = 460;
-  const px = Math.round((CANVAS_WIDTH - pw) / 2);
-  const py = 154;
-  const accent = isWin ? '#f2c14e' : '#ff645a';
+  if (!isWin) {
+    ctx.fillStyle = 'rgba(9, 14, 21, 0.48)';
+    ctx.fillRect(0, LAYOUT.topBarH, CANVAS_WIDTH, CANVAS_HEIGHT - LAYOUT.topBarH);
+  }
 
-  fillRoundRect(ctx, px, py, pw, ph, 12, 'rgba(17, 24, 36, 0.96)', accent, 2.8);
-  fillRoundRect(ctx, px + 20, py + 18, pw - 40, 74, 8, isWin ? 'rgba(242, 193, 78, 0.14)' : 'rgba(255, 100, 90, 0.14)', accent, 1.4);
-  ctx.fillStyle = accent; ctx.font = '900 32px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(state.outcome.title, px + pw / 2, py + 56);
-  ctx.fillStyle = '#ede7dc'; ctx.font = '600 13px system-ui, sans-serif';
-  ctx.fillText(state.outcome.reason, px + pw / 2, py + 80);
+  // Fit strictly within rows 2-5 and cols B-H so both lit beacons, all 4 victors,
+  // all 5 greyed-out defeated raiders, and the right-hand roster remain 100% unclipped.
+  const pw = 564;
+  const ph = 296;
+  const px = 110;
+  const py = 232;
+  const accent = isWin ? '#f5c747' : '#ff645a';
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = 24;
+  fillRoundRect(ctx, px, py, pw, ph, 12, 'rgba(15, 22, 34, 0.94)', accent, 3.2);
+  ctx.restore();
+
+  fillRoundRect(ctx, px + 12, py + 10, pw - 24, 56, 8, isWin ? '#dfa632' : '#cf4740', '#fff4cc', 1.6);
+  ctx.fillStyle = '#0e141d'; ctx.font = '900 26px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(isWin ? `VICTORY · ${state.outcome.title}` : state.outcome.title, px + pw / 2, py + 39);
+  ctx.fillStyle = '#1b1407'; ctx.font = '800 11.5px system-ui, sans-serif';
+  ctx.fillText(state.outcome.reason, px + pw / 2, py + 58);
 
   const playersAlive = state.units.filter((u) => u.faction === 'player' && u.alive).length;
   const accuracy = state.stats.shotsFired > 0 ? Math.round((state.stats.shotsHit / state.stats.shotsFired) * 100) : 100;
@@ -877,41 +1205,36 @@ function drawOutcomeOverlay(ctx, state, hitboxes) {
     { label: 'SHOT ACCURACY', value: `${accuracy}% (${state.stats.shotsHit}/${state.stats.shotsFired})`, color: '#4cd995' },
   ];
 
-  const mw = 196; const mh = 68;
+  const mw = 174; const mh = 44;
   metrics.forEach((m, idx) => {
-    const mx = px + 24 + (idx % 3) * (mw + 10);
-    const my = py + 110 + Math.floor(idx / 3) * (mh + 10);
-    fillRoundRect(ctx, mx, my, mw, mh, 7, PALETTE.bgCard, PALETTE.borderBright, 1.2);
-    ctx.fillStyle = PALETTE.textDim; ctx.font = 'bold 10px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(m.label, mx + mw / 2, my + 22);
-    ctx.fillStyle = m.color; ctx.font = '800 19px system-ui, sans-serif';
-    ctx.fillText(m.value, mx + mw / 2, my + 50);
+    const mx = px + 14 + (idx % 3) * (mw + 7);
+    const my = py + 74 + Math.floor(idx / 3) * (mh + 7);
+    fillRoundRect(ctx, mx, my, mw, mh, 6, PALETTE.bgCard, PALETTE.borderBright, 1.2);
+    ctx.fillStyle = PALETTE.textDim; ctx.font = 'bold 9px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(m.label, mx + mw / 2, my + 14);
+    ctx.fillStyle = m.color; ctx.font = '800 15.5px system-ui, sans-serif';
+    ctx.fillText(m.value, mx + mw / 2, my + 34);
   });
 
   const squad = state.units.filter((u) => u.faction === 'player');
   const mvp = [...squad].sort((a, b) => b.damageDealt - a.damageDealt)[0];
-  ctx.fillStyle = PALETTE.textSub; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText('SQUAD DEBRIEF', px + 24, py + 276);
-
-  const sw = 145;
+  const sw = 129;
   squad.forEach((u, idx) => {
-    const sx = px + 24 + idx * (sw + 9);
-    const sy = py + 286;
+    const sx = px + 14 + idx * (sw + 7);
+    const sy = py + 178;
     const isMvp = mvp && mvp.id === u.id;
-    fillRoundRect(ctx, sx, sy, sw, 82, 7, PALETTE.bgCard, isMvp ? '#f2c14e' : PALETTE.borderMuted, isMvp ? 1.8 : 1.1);
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px system-ui, sans-serif';
-    ctx.fillText(`${u.name.toUpperCase()}${isMvp ? ' ★ MVP' : ''}`, sx + 10, sy + 20);
-    ctx.fillStyle = '#8be0ff'; ctx.font = '600 10.5px system-ui, sans-serif';
-    ctx.fillText(u.alive ? `HP ${u.hp}/${u.maxHp}` : 'FALLEN', sx + 10, sy + 38);
-    ctx.fillStyle = '#ffd166'; ctx.fillText(`${u.damageDealt} DMG · ${u.kills} KO`, sx + 10, sy + 56);
-    ctx.fillStyle = PALETTE.textDim; ctx.font = '600 9.5px system-ui, sans-serif';
-    ctx.fillText(u.role, sx + 10, sy + 72);
+    fillRoundRect(ctx, sx, sy, sw, 54, 6, PALETTE.bgCard, isMvp ? '#f2c14e' : PALETTE.borderMuted, isMvp ? 1.8 : 1.1);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10.5px system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`${u.name.toUpperCase()}${isMvp ? ' ★ MVP' : ''}`, sx + 7, sy + 16);
+    ctx.fillStyle = '#8be0ff'; ctx.font = '600 9.5px system-ui, sans-serif';
+    ctx.fillText(u.alive ? `HP ${u.hp}/${u.maxHp} · ${u.role}` : 'FALLEN', sx + 7, sy + 32);
+    ctx.fillStyle = '#ffd166'; ctx.fillText(`${u.damageDealt} DMG · ${u.kills} KO`, sx + 7, sy + 46);
   });
 
-  const btn = { x: px + pw / 2 - 146, y: py + 388, w: 292, h: 48 };
+  const btn = { x: px + pw / 2 - 134, y: py + 244, w: 268, h: 38 };
   fillRoundRect(ctx, btn.x, btn.y, btn.w, btn.h, 8, isWin ? '#dfa632' : '#cf4740', '#fff4cc', 2);
-  ctx.fillStyle = '#0e141d'; ctx.font = '900 16px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('PLAY AGAIN  [R / ENTER]', btn.x + btn.w / 2, btn.y + 30);
+  ctx.fillStyle = '#0e141d'; ctx.font = '900 14.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('PLAY AGAIN  [R / ENTER]', btn.x + btn.w / 2, btn.y + 24);
   hitboxes.push({ ...btn, action: () => hitboxes.onRestart() });
 }
 
@@ -937,15 +1260,17 @@ export function renderBattle(ctx, state, uiCallbacks, nowSec = 0) {
     if (p.valid) preview = p;
   }
 
-  fillRoundRect(ctx, LAYOUT.boardX - 18, LAYOUT.boardY - 22, LAYOUT.dockW + 24, 636, 10, '#131b26', PALETTE.borderMuted, 1.5);
+  fillRoundRect(ctx, LAYOUT.boardX - 18, LAYOUT.boardY - 21, LAYOUT.dockW + 24, 631, 10, '#131b26', PALETTE.borderMuted, 1.5);
   drawBoardRuler(ctx);
 
+  const victoryLit = state.outcome?.status === 'victory';
   for (let y = 0; y < state.map.rows; y++) {
     for (let x = 0; x < state.map.cols; x++) {
-      drawTerrainTile(ctx, state.map, state.map.tiles[y][x], nowSec);
+      drawTerrainTile(ctx, state.map, state.map.tiles[y][x], nowSec, victoryLit);
     }
   }
 
+  drawVictoryBeacons(ctx, state);
   drawBoardOverlays(ctx, state, activeUnit, reach, targets, preview);
 
   if (state.hoveredTile && !state.outcome) {
@@ -969,10 +1294,12 @@ export function renderBattle(ctx, state, uiCallbacks, nowSec = 0) {
     if (tile) drawUnitSilhouette(ctx, state, unit, tile, activeUnit && unit.id === activeUnit.id);
   }
 
+  drawMissSpotlightPass(ctx, state, activeUnit, nowSec);
   drawEffectsAndPreview(ctx, state, activeUnit, preview);
   drawTopRibbon(ctx, state, activeUnit, hitboxes, uiCallbacks.isMuted());
   drawBottomDock(ctx, state, activeUnit, hitboxes);
   drawRightPanel(ctx, state, activeUnit, preview);
+  drawBoardLegend(ctx);
   drawOutcomeOverlay(ctx, state, hitboxes);
 
   return hitboxes;

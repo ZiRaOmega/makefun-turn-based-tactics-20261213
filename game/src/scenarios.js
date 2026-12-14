@@ -140,18 +140,6 @@ function stageCombo(seed) {
       maxTtl: 999,
       sticky: true,
     },
-    {
-      x: 6,
-      y: 6,
-      offsetY: 18,
-      text: 'OIL CHAIN ×5 (+4 DMG EACH)',
-      subtext: 'IGNITES GARR + DURN + VEX',
-      color: '#ff942e',
-      kind: 'combo',
-      ttl: 999,
-      maxTtl: 999,
-      sticky: true,
-    },
   ];
 
   activateUnit(state, 'soren', 2);
@@ -227,11 +215,16 @@ function stageVictory(seed) {
   const vex = getUnitById(state, 'vex');
   const marek = getUnitById(state, 'marek');
 
-  bram.x = 9; bram.y = 6; bram.hp = 11; bram.damageDealt = 22; bram.kills = 1;
+  // Position all 4 triumphant Lantern Guard heroes & all 5 defeated raiders in the visible top/bottom bands.
   vera.x = 1; vera.y = 1; vera.hp = 9; vera.damageDealt = 24; vera.kills = 2;
-  soren.x = 5; soren.y = 5; soren.hp = 7; soren.damageDealt = 19; soren.kills = 1;
+  bram.x = 9; bram.y = 1; bram.hp = 11; bram.damageDealt = 22; bram.kills = 1;
+  soren.x = 5; soren.y = 6; soren.hp = 7; soren.damageDealt = 19; soren.kills = 1;
   talia.x = 7; talia.y = 6; talia.hp = 10; talia.damageDealt = 14; talia.kills = 0;
 
+  vex.x = 3; vex.y = 1;
+  garr.x = 6; garr.y = 1;
+  kess.x = 8; kess.y = 1;
+  durn.x = 3; durn.y = 6;
   for (const e of [garr, kess, durn, vex]) {
     e.hp = 0;
     e.alive = false;
@@ -255,12 +248,14 @@ function stageVictory(seed) {
     }
   }
 
-  marek.x = 8;
+  marek.x = 6;
   marek.y = 6;
   marek.hp = 6;
   activateUnit(state, 'talia', 2);
-  executeAction(state, talia, talia.abilities[0], 8, 6, { forcedRoll: 18, stickyEffects: true });
+  executeAction(state, talia, talia.abilities[0], 6, 6, { forcedRoll: 18, stickyEffects: true });
 
+  state.callouts = [];
+  state.effects = [];
   state.turnOrder = ['talia', 'vera', 'soren', 'bram'];
   checkBattleOutcome(state);
   refreshAllEnemyIntents(state);
